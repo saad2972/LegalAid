@@ -1,0 +1,413 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_DATABASE_URL")
+}
+
+// ─── Enums (values MUST match packages/shared/src/enums.ts) ───────────────
+
+enum UserRole {
+  citizen
+  volunteer
+  supervisor
+  admin
+}
+
+enum LegalDomain {
+  family
+  tenancy
+  employment
+  immigration
+  other
+}
+
+enum Urgency {
+  low
+  medium
+  high
+}
+
+enum CaseStatus {
+  NEW
+  TRIAGED
+  ASSIGNED
+  IN_PROGRESS
+  AWAITING_CITIZEN
+  RESOLVED
+  CLOSED
+}
+
+enum CaseOutcome {
+  favourable
+  unfavourable
+  withdrawn
+}
+
+enum DocType {
+  id_document
+  court_letter
+  contract
+  other
+}
+
+enum ExtractionStatus {
+  pending
+  success
+  failed
+}
+
+enum AppointmentStatus {
+  pending
+  confirmed
+  cancelled
+  completed
+}
+
+enum LetterStatus {
+  draft
+  approved
+  sent
+}
+
+enum AIFeature {
+  classify_query
+  summarise_document
+  draft_letter
+  predict_outcome
+}
+
+enum AICallStatus {
+  success
+  fallback
+  error
+}
+
+enum ActorType {
+  user
+  system
+}
+
+enum DocumentAccessAction {
+  view
+  download
+}
+
+enum ApplicationStatus {
+  pending
+  approved
+  rejected
+}
+
+// ─── Models ────────────────────────────────────────────────────────────────
+
+model User {
+  id               String        @id @default(uuid()) @db.Uuid
+  email            String        @unique
+  passwordHash     String        @map("password_hash")
+  role             UserRole
+  name             String
+  phone            String?
+  isActive         Boolean       @default(true) @map("is_active")
+  // FR-010 per-account lockout (schema addition — see Assumptions A-06)
+  failedLoginCount Int           @default(0) @map("failed_login_count")
+  lockedUntil      DateTime?     @map("locked_until")
+  // volunteer-specific
+  // DEPRECATED: volunteers are no longer domain-scoped; case-queue visibility
+  // is city-only. This column is no longer written or read for volunteer
+  // scope/claim logic — left in place for backward-compat, not read by new code.
+  assignedDomains  LegalDomain[] @map("assigned_domains")
+  assignedCity     String?       @map("assigned_city")
+  maxActiveCases   Int?          @map("max_active_cases")
+  // supervisor-specific
+  supervisedCities  String[]      @map("supervised_cities")
+  supervisedDomains LegalDomain[] @map("supervised_domains")
+  deletedAt         DateTime?     @map("deleted_at") // soft delete, FR-110
+  createdAt         DateTime      @default(now()) @map("created_at")
+  lastLoginAt       DateTime?     @map("last_login_at")
+
+  ownedCases    Case[]                  @relation("CaseOwner")
+  assignedCases Case[]                  @relation("CaseVolunteer")
+  messages      Message[]
+  documents     Document[]
+  refreshTokens RefreshToken[]
+  notifications Notification[]
+  availability  VolunteerAvailability[]
+  letters       AdvisoryLetter[]
+
+  @@map("users")
+}
+
+model Case {
+  id                    String       @id @default(uuid()) @db.Uuid
+  ownerUserId           String       @map("owner_user_id") @db.Uuid
+  assignedVolunteerId   String?      @map("assigned_volunteer_id") @db.Uuid
+  domain                LegalDomain?
+  urgency               Urgency?
+  city                  String
+  status                CaseStatus   @default(NEW)
+  title                 String       // auto-derived: first 80 chars of description (Assumption A-01)
+  description           String       // original citizen query text, >=50 chars (FR-020)
+  outcome               CaseOutcome?
+  outcomeNotes          String?      @map("outcome_notes")
+  outcomeConfirmedAt    DateTime?    @map("outcome_confirmed_at") // null = pending supervisor confirm (FR-027/028)
+  classificationJson    Json?        @map("classification_json")  // {domain, urgency, rationale, confidence} from AI
+  needsSupervisorReview Boolean      @default(false) @map("needs_supervisor_review")
+  needsHumanTriage      Boolean      @default(false) @map("needs_human_triage")
+  resolvedAt            DateTime?    @map("resolved_at")
+  closedAt               DateTime?    @map("closed_at")
+  version                Int          @default(0)  // optimistic concurrency (§4.6)
+  createdAt              DateTime     @default(now()) @map("created_at")
+  updatedAt              DateTime     @updatedAt @map("updated_at")
+
+  owner             User               @relation("CaseOwner", fields: [ownerUserId], references: [id])
+  assignedVolunteer User?              @relation("CaseVolunteer", fields: [assignedVolunteerId], references: [id])
+  stateHistory      CaseStateHistory[]
+  messages          Message[]
+  documents         Document[]
+  appointments      Appointment[]
+  letters           AdvisoryLetter[]
+
+  @@index([status, domain, city])         // queue queries (FR-023)
+  @@index([assignedVolunteerId, status])  // volunteer caseload
+  @@index([ownerUserId])
+  @@map("cases")
+}
+
+model CaseStateHistory {
+  id          String      @id @default(uuid()) @db.Uuid
+  caseId      String      @map("case_id") @db.Uuid
+  fromState   CaseStatus? @map("from_state") // null for creation (∅ → NEW)
+  toState     CaseStatus  @map("to_state")
+  actorUserId String?     @map("actor_user_id") @db.Uuid // null when actorType=system
+  actorType   ActorType   @default(user) @map("actor_type")
+  reason      String?
+  occurredAt  DateTime    @default(now()) @map("occurred_at")
+
+  case Case @relation(fields: [caseId], references: [id])
+
+  @@index([caseId, occurredAt])
+  @@map("case_state_history") // APPEND-ONLY (§4.5)
+}
+
+model Message {
+  id           String   @id @default(uuid()) @db.Uuid
+  caseId       String   @map("case_id") @db.Uuid
+  authorUserId String   @map("author_user_id") @db.Uuid
+  body         String
+  isInternal   Boolean  @default(false) @map("is_internal") // FR-044
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  case   Case          @relation(fields: [caseId], references: [id])
+  author User          @relation(fields: [authorUserId], references: [id])
+  reads  MessageRead[]
+
+  @@index([caseId, createdAt])
+  @@map("messages")
+}
+
+// [v1.1] read receipts (FR-042) — table exists so v1.1 needs no schema change
+model MessageRead {
+  messageId String   @map("message_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  readAt    DateTime @default(now()) @map("read_at")
+
+  message Message @relation(fields: [messageId], references: [id])
+
+  @@id([messageId, userId])
+  @@map("message_reads")
+}
+
+model Document {
+  id               String           @id @default(uuid()) @db.Uuid
+  caseId           String           @map("case_id") @db.Uuid
+  uploaderUserId   String           @map("uploader_user_id") @db.Uuid
+  filenameOriginal String           @map("filename_original")
+  storageKey       String           @unique @map("storage_key") // "{caseId}/{uuid}.{ext}" relative path on local disk (never original filename, NFR-S11)
+  mimeType         String           @map("mime_type")
+  sizeBytes        Int              @map("size_bytes")
+  docType          DocType          @map("doc_type")
+  extractedText    String?          @map("extracted_text")
+  extractionStatus ExtractionStatus @default(pending) @map("extraction_status")
+  aiSummaryJson    Json?            @map("ai_summary_json")
+  deletedAt        DateTime?        @map("deleted_at") // soft delete (FR-054)
+  createdAt        DateTime         @default(now()) @map("created_at")
+
+  case       Case                @relation(fields: [caseId], references: [id])
+  uploader   User                @relation(fields: [uploaderUserId], references: [id])
+  accessLogs DocumentAccessLog[]
+
+  @@index([caseId])
+  @@map("documents")
+}
+
+model DocumentAccessLog {
+  id         String               @id @default(uuid()) @db.Uuid
+  documentId String               @map("document_id") @db.Uuid
+  userId     String               @map("user_id") @db.Uuid
+  action     DocumentAccessAction
+  ip         String?
+  occurredAt DateTime             @default(now()) @map("occurred_at")
+
+  document Document @relation(fields: [documentId], references: [id])
+
+  @@index([documentId, occurredAt])
+  @@map("document_access_log") // APPEND-ONLY (§4.5)
+}
+
+model Appointment {
+  id              String            @id @default(uuid()) @db.Uuid
+  caseId          String            @map("case_id") @db.Uuid
+  volunteerId     String            @map("volunteer_id") @db.Uuid
+  citizenId       String            @map("citizen_id") @db.Uuid
+  startsAt        DateTime          @map("starts_at") @db.Timestamptz
+  durationMinutes Int               @map("duration_minutes")
+  endsAt          DateTime          @map("ends_at") @db.Timestamptz // ALWAYS set by service = startsAt + durationMinutes (Assumption A-04); timestamptz (not timestamp) so the tstzrange exclusion constraint's cast stays IMMUTABLE
+  status          AppointmentStatus @default(pending)
+  notes           String?
+  createdAt       DateTime          @default(now()) @map("created_at")
+
+  case Case @relation(fields: [caseId], references: [id])
+
+  @@index([volunteerId, startsAt]) // FR-093
+  @@map("appointments")
+  // Overlap prevention: raw-SQL EXCLUDE constraint added by migration — see §4.7
+}
+
+model VolunteerAvailability {
+  id             String    @id @default(uuid()) @db.Uuid
+  volunteerId    String    @map("volunteer_id") @db.Uuid
+  weekday        Int       // 0 (Sunday) - 6 (Saturday)
+  startTime      DateTime  @map("start_time") @db.Time
+  endTime        DateTime  @map("end_time") @db.Time
+  timezone       String    // IANA, e.g. "Europe/London"
+  effectiveFrom  DateTime? @map("effective_from")
+  effectiveUntil DateTime? @map("effective_until")
+
+  volunteer User @relation(fields: [volunteerId], references: [id])
+
+  @@index([volunteerId, weekday])
+  @@map("volunteer_availability")
+}
+
+model AdvisoryLetter {
+  id              String       @id @default(uuid()) @db.Uuid
+  caseId          String       @map("case_id") @db.Uuid
+  volunteerId     String       @map("volunteer_id") @db.Uuid
+  aiGenerated     Boolean      @map("ai_generated")
+  status          LetterStatus @default(draft)
+  contentJson     Json         @map("content_json") // six sections per PRD §6.4; disclaimer injected server-side
+  approvedAt      DateTime?    @map("approved_at")  // immutable after set — enforced in LettersService
+  sentAt          DateTime?    @map("sent_at")
+  aiPromptVersion String?      @map("ai_prompt_version")
+  aiModelUsed     String?      @map("ai_model_used")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+
+  case      Case @relation(fields: [caseId], references: [id])
+  volunteer User @relation(fields: [volunteerId], references: [id])
+
+  @@index([caseId])
+  @@map("advisory_letters")
+}
+
+model AIInteractionLog {
+  id                String       @id @default(uuid()) @db.Uuid
+  userId            String?      @map("user_id") @db.Uuid
+  caseId            String?      @map("case_id") @db.Uuid
+  feature           AIFeature
+  promptVersion     String?      @map("prompt_version")
+  model             String?
+  status            AICallStatus
+  reasonCode        String?      @map("reason_code") // fallback reasons (§6.6 triggers)
+  promptBody        String?      @map("prompt_body")   // purged after 90 days [v1.1] (PRD §7.4)
+  responseBody      String?      @map("response_body") // purged after 90 days [v1.1]
+  tokensIn          Int?         @map("tokens_in")
+  tokensOut         Int?         @map("tokens_out")
+  latencyMs         Int?         @map("latency_ms")
+  costEstimateCents Int?         @map("cost_estimate_cents")
+  createdAt         DateTime     @default(now()) @map("created_at")
+
+  @@index([createdAt]) // daily budget aggregation (FR-070 [v1.1])
+  @@map("ai_interaction_log") // APPEND-ONLY (§4.5); body columns nulled by retention job, rows never deleted
+}
+
+model Notification {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  type        String    // e.g. "case_assigned", "message_new", "document_uploaded", "appointment_reminder", "ai_fallback"
+  payloadJson Json      @map("payload_json")
+  readAt      DateTime? @map("read_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  action      String   // e.g. "case.assign", "letter.approve", "auth.login_failed", "role.change"
+  entityType  String   @map("entity_type")
+  entityId    String?  @map("entity_id")
+  metaJson    Json?    @map("meta_json")
+  ip          String?
+  occurredAt  DateTime @default(now()) @map("occurred_at")
+
+  @@index([entityType, entityId])
+  @@index([actorUserId, occurredAt])
+  @@map("audit_log") // APPEND-ONLY (§4.5)
+}
+
+model RefreshToken {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  tokenHash     String    @unique @map("token_hash") // sha256 of opaque token; raw token never stored
+  issuedAt      DateTime  @default(now()) @map("issued_at")
+  expiresAt     DateTime  @map("expires_at")
+  revokedAt     DateTime? @map("revoked_at")
+  rotatedFromId String?   @map("rotated_from_id") @db.Uuid // rotation lineage (PRD §7.1)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+// Open volunteer-application flow (PRIORITY 2 chunk 15), alongside FR-002 invite-only flow.
+model VolunteerApplication {
+  id            String             @id @default(uuid()) @db.Uuid
+  fullName      String             @map("full_name")
+  email         String             @unique
+  barLicenseNumber String          @map("bar_license_number")
+  primaryDomain LegalDomain?       @map("primary_domain")
+  city          String
+  passwordHash  String             @map("password_hash")
+  status        ApplicationStatus  @default(pending)
+  reviewedBy    String?            @map("reviewed_by") @db.Uuid
+  reviewedAt    DateTime?          @map("reviewed_at")
+  createdAt     DateTime           @default(now()) @map("created_at")
+
+  @@index([status])
+  @@map("volunteer_applications")
+}
+
+// Derived entity (Assumption A-05): FR-002 volunteer invites
+model InviteToken {
+  id             String        @id @default(uuid()) @db.Uuid
+  tokenHash      String        @unique @map("token_hash")
+  email          String
+  domains        LegalDomain[]
+  city           String
+  issuedByUserId String        @map("issued_by_user_id") @db.Uuid
+  expiresAt      DateTime      @map("expires_at") // issue + 72h (FR-002)
+  consumedAt     DateTime?     @map("consumed_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  @@map("invite_tokens")
+}

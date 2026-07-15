@@ -1,0 +1,97 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Brand */
+    --color-brand-primary:        79 70 229;      /* indigo-600 */
+    --color-brand-primary-hover:  67 56 202;      /* indigo-700 */
+    --color-brand-primary-active: 55 48 163;      /* indigo-800 */
+    --color-brand-primary-subtle: 238 242 255;    /* indigo-50 */
+    --color-brand-primary-muted:  224 231 255;    /* indigo-100 */
+
+    /* Surfaces */
+    --color-surface-page:   248 250 252;   /* slate-50 */
+    --color-surface-raised: 255 255 255;
+    --color-surface-sunken: 241 245 249;   /* slate-100 */
+    --color-surface-hover:  241 245 249;   /* slate-100 */
+
+    /* Borders */
+    --color-border-default: 226 232 240;   /* slate-200 */
+    --color-border-strong:  203 213 225;   /* slate-300 */
+    --color-border-focus:   79 70 229;     /* indigo-600 */
+
+    /* Text */
+    --color-text-primary:   30 41 59;      /* slate-800 */
+    --color-text-body:      51 65 85;      /* slate-700 */
+    --color-text-secondary: 100 116 139;   /* slate-500 */
+    --color-text-disabled:  148 163 184;   /* slate-400 */
+    --color-text-inverse:   255 255 255;
+    --color-text-link:      79 70 229;     /* indigo-600 */
+    --color-text-link-hover:67 56 202;     /* indigo-700 */
+
+    /* Semantic */
+    --color-success-fg:    4 120 87;       /* emerald-700 */
+    --color-success-bg:    209 250 229;    /* emerald-100 */
+    --color-success-solid: 5 150 105;      /* emerald-600 */
+    --color-warning-fg:    180 83 9;       /* amber-700 */
+    --color-warning-bg:    254 243 199;    /* amber-100 */
+    --color-warning-solid: 217 119 6;      /* amber-600 */
+    --color-danger-fg:     190 18 60;      /* rose-700 */
+    --color-danger-bg:     255 228 230;    /* rose-100 */
+    --color-danger-solid:  225 29 72;      /* rose-600 */
+    --color-info-fg:       3 105 161;      /* sky-700 */
+    --color-info-bg:       224 242 254;    /* sky-100 */
+    --color-info-solid:    2 132 199;      /* sky-600 */
+    --color-ai-fg:         109 40 217;     /* violet-700 */
+    --color-ai-bg:         237 233 254;    /* violet-100 */
+    --color-ai-solid:      124 58 237;     /* violet-600 */
+
+    /* Case status tokens (see §7.1) */
+    --color-status-new-fg:              3 105 161;    /* sky-700 */
+    --color-status-new-bg:              224 242 254;  /* sky-100 */
+    --color-status-triaged-fg:          67 56 202;    /* indigo-700 */
+    --color-status-triaged-bg:          224 231 255;  /* indigo-100 */
+    --color-status-assigned-fg:         109 40 217;   /* violet-700 */
+    --color-status-assigned-bg:         237 233 254;  /* violet-100 */
+    --color-status-in-progress-fg:      15 118 110;   /* teal-700 */
+    --color-status-in-progress-bg:      204 251 241;  /* teal-100 */
+    --color-status-awaiting-citizen-fg: 161 98 7;     /* yellow-700 */
+    --color-status-awaiting-citizen-bg: 254 249 195;  /* yellow-100 */
+    --color-status-resolved-fg:         4 120 87;     /* emerald-700 */
+    --color-status-resolved-bg:         209 250 229;  /* emerald-100 */
+    --color-status-closed-fg:           51 65 85;     /* slate-700 */
+    --color-status-closed-bg:           226 232 240;  /* slate-200 */
+  }
+
+  html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+  body {
+    @apply bg-surface-page text-content-body font-sans text-base leading-normal;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11'; /* Inter's stylistic alternates for legibility */
+  }
+
+  /* Focus-visible baseline (browsers vary) */
+  :where(button, [role='button'], a, input, select, textarea, [tabindex]):focus-visible {
+    @apply outline-none ring-2 ring-brand-primary ring-offset-2 ring-offset-white;
+  }
+
+  /* Reduced motion — hard override, not a suggestion */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+  /* Hide scrollbars on horizontal-only chips row (used in filters), not globally */
+  .scrollbar-hidden::-webkit-scrollbar { display: none; }
+  .scrollbar-hidden { -ms-overflow-style: none; scrollbar-width: none; }
+}
+
+@layer components {
+  /* If any component's Tailwind recipe becomes unmanageable, promote it to a class here.
+     Prefer utility recipes over @apply classes wherever readable. */
+}

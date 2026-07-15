@@ -1,0 +1,25 @@
+{
+  "name": "@legalaid/database",
+  "version": "0.0.1",
+  "private": true,
+  "main": "src/index.ts",
+  "scripts": {
+    "generate": "dotenv -e ../../.env -- prisma generate",
+    "migrate": "dotenv -e ../../.env -- prisma migrate dev",
+    "migrate:deploy": "dotenv -e ../../.env -- prisma migrate deploy",
+    "seed": "dotenv -e ../../.env -- ts-node prisma/seed.ts",
+    "reset-data": "dotenv -e ../../.env -- ts-node prisma/reset.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3",
+    "argon2": "^0.31.0"
+  },
+  "devDependencies": {
+    "@legalaid/ts-config": "workspace:*",
+    "@types/node": "^22.0.0",
+    "dotenv-cli": "^11.0.0",
+    "prisma": "6.19.3",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.6.0"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "legalaid",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "build:shared": "pnpm --filter @legalaid/shared build",
+    "dev:api": "pnpm run build:shared && pnpm --filter api dev",
+    "dev:web": "pnpm --filter web dev",
+    "build:api": "pnpm run build:shared && pnpm --filter api build",
+    "test:api": "pnpm --filter api test",
+    "db:generate": "pnpm --filter @legalaid/database generate",
+    "db:migrate": "pnpm --filter @legalaid/database migrate",
+    "db:migrate:deploy": "pnpm --filter @legalaid/database migrate:deploy",
+    "db:seed": "pnpm --filter @legalaid/database seed",
+    "db:reset-data": "pnpm --filter @legalaid/database reset-data"
+  },
+  "engines": {
+    "node": ">=20",
+    "pnpm": ">=9"
+  }
+}

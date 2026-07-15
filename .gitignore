@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+uploads/
+*.local
+.claude/settings.local.json
+apps/web/test-results/
+apps/web/playwright-report/
+apps/web/.auth/
+coverage/
+apps/web/coverage/
+apps/api/src/coverage/

@@ -1,0 +1,15 @@
+export const queryKeys = {
+  cases: (filters?: object) => ['cases', filters] as const,
+  case: (id: string) => ['case', id] as const,
+  messages: (caseId: string) => ['messages', caseId] as const,
+  documents: (caseId: string) => ['documents', caseId] as const,
+  appointments: (caseId: string) => ['appointments', caseId] as const,
+  myUpcomingAppointments: () => ['appointments', 'me'] as const,
+  letters: (caseId: string) => ['letters', caseId] as const,
+  notifications: () => ['notifications'] as const,
+  users: (filters?: object) => ['users', filters] as const,
+  reports: (name: string, params?: object) => ['reports', name, params] as const,
+  availability: () => ['availability'] as const,
+  applications: () => ['applications'] as const,
+  cities: () => ['config', 'cities'] as const,
+};
